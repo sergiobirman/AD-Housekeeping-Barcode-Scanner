@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173d8c">
+  <title>AD Housekeeping Barcode Scanner</title>
+  <style>
+    :root{color-scheme:light;--blue:#2457c5;--deep:#173d8c;--ink:#1b2c43;--muted:#64758e;--line:#dce5f2;--pale:#f2f6fd}
+    *{box-sizing:border-box}body{margin:0;background:var(--pale);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+    header{background:var(--deep);color:white;padding:20px max(18px,calc((100vw - 720px)/2));box-shadow:0 3px 12px #12294a22}
+    header b{font-size:17px}.wrap{max-width:720px;margin:auto;padding:20px 16px 40px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 5px 18px #173d8c0d}
+    h1{font-size:23px;line-height:1.2;margin:0 0 8px}.sub,.note{color:var(--muted);font-size:14px;margin:0 0 16px}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.btn{border:1px solid var(--line);background:white;color:var(--ink);border-radius:10px;padding:12px 15px;font:700 14px system-ui;cursor:pointer;min-height:46px}.btn.primary{background:var(--blue);border-color:var(--blue);color:white}.btn:disabled{opacity:.55;cursor:wait}
+    label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;background:white;padding:8px 10px;font:14px system-ui;color:var(--ink)}
+    .preview{position:relative;margin:16px 0 10px;background:#07162a;border-radius:12px;overflow:hidden;min-height:210px;display:grid;place-items:center}.preview video{display:block;width:100%;max-height:62vh;min-height:210px;object-fit:cover}.guide{position:absolute;width:min(82%,420px);height:110px;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px #07162a40;pointer-events:none}
+    #status{font-size:14px;margin:10px 0;color:var(--muted);min-height:22px}.error{color:#9e2924;background:#fff3f0;border:1px solid #f0d0ca;padding:10px;border-radius:9px;margin:10px 0}.result{font-size:18px;font-weight:800;word-break:break-all;background:#eaf1ff;border-radius:9px;padding:12px;margin:12px 0}.fine{font-size:12px;color:var(--muted);margin-top:16px}
+    @media(max-width:520px){header{padding:17px}.wrap{padding:14px 12px 28px}.card{padding:15px}.actions .btn{flex:1}.preview,.preview video{min-height:190px}.guide{height:82px}}
+  </style>
+  <script src="https://unpkg.com/@zxing/browser@0.2.1/umd/zxing-browser.min.js"></script>
+</head>
+<body>
+  <header><b>AD Housekeeping · Barcode Scanner</b></header>
+  <main class="wrap">
+    <section class="card">
+      <h1>Scan a supply barcode</h1>
+      <p class="sub">Choose a camera, point it at one barcode, and hold steady. The scan returns to your open inventory page.</p>
+      <label for="cameraSelect">Camera</label>
+      <select id="cameraSelect" aria-label="Choose camera"><option value="">Tap Start to find cameras</option></select>
+      <div class="preview"><video id="preview" autoplay playsinline muted></video><div class="guide"></div></div>
+      <p id="status" aria-live="polite">Tap Start camera to allow access and list the available cameras.</p>
+      <div id="error"></div>
+      <div class="actions"><button class="btn primary" id="start">Start camera</button><button class="btn" id="stop" disabled>Stop</button></div>
+      <div id="scanResult" hidden><div class="result" id="barcodeValue"></div><div class="actions"><button class="btn primary" id="sendBack">Return barcode to inventory</button><button class="btn" id="copyBarcode">Copy barcode</button></div></div>
+      <p class="fine">Camera images are decoded in this browser. This scanner does not read the inventory spreadsheet.</p>
+    </section>
+  </main>
+  <script>
+    const $=id=>document.getElementById(id);
+    const params=new URLSearchParams(location.search);
+    const target=params.get('target')==='admin'?'admin':'staff';
+    const returnOrigin=params.get('returnOrigin')||'';
+    const MESSAGE_SOURCE='AD_HOUSEKEEPING_BARCODE_SCAN';
+    let reader=null,controls=null,barcode='';
+
+    function setStatus(message){$('status').textContent=message}
+    function setError(message){$('error').innerHTML=message?'<div class="error">'+escapeHtml(message)+'</div>':''}
+    function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+    function stopCamera(){if(controls){try{controls.stop()}catch(e){}controls=null}const video=$('preview');if(video.srcObject){video.srcObject.getTracks().forEach(track=>track.stop());video.srcObject=null}reader=null;$('stop').disabled=true}
+    function preferredCamera(devices){const back=devices.find(d=>/back|rear|environment|world|rück|trasera|posteriore|arrière/i.test(d.label||''));return back?back.deviceId:'mode:environment'}
+    async function startCamera(selection){
+      stopCamera();setError('');$('scanResult').hidden=true;
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setError('This browser cannot access a camera here. Open this scanner page directly in Safari or Chrome over HTTPS.');return}
+      if(!window.ZXingBrowser||!ZXingBrowser.BrowserMultiFormatReader){setError('The barcode reader did not load. Check the internet connection and reload this page.');return}
+      $('start').disabled=true;setStatus('Requesting camera permission…');
+      let permissionStream=null;
+      try{
+        permissionStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+        const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+        if(!devices.length)throw new Error('No camera was found on this phone.');
+        const selected=selection||preferredCamera(devices);
+        const choices=[{value:'mode:environment',label:'Rear camera (automatic)'},{value:'mode:user',label:'Front camera (automatic)'}].concat(devices.map((d,i)=>({value:d.deviceId,label:d.label||('Detected camera '+(i+1))})));
+        $('cameraSelect').innerHTML=choices.map(d=>'<option value="'+escapeHtml(d.value)+'">'+escapeHtml(d.label)+'</option>').join('');
+        $('cameraSelect').value=choices.some(d=>d.value===selected)?selected:preferredCamera(devices);
+        permissionStream.getTracks().forEach(track=>track.stop());permissionStream=null;
+        reader=new ZXingBrowser.BrowserMultiFormatReader();
+        const chosen=$('cameraSelect').value;
+        const onDecoded=(result,decodeError,activeControls)=>{
+          if(!result)return;barcode=String(result.getText()||'').trim();if(!barcode)return;
+          controls=activeControls||controls;stopCamera();$('barcodeValue').textContent=barcode;$('scanResult').hidden=false;setStatus('Barcode read. Return it to the inventory app.');
+        };
+        controls=chosen.startsWith('mode:')
+          ?await reader.decodeFromConstraints({video:{facingMode:{ideal:chosen.slice(5)}},audio:false},$('preview'),onDecoded)
+          :await reader.decodeFromVideoDevice(chosen,$('preview'),onDecoded);
+        $('stop').disabled=false;$('start').disabled=false;
+        if(!$('scanResult').hidden)return;
+        setStatus('Camera is on. Try the rear camera first; use the menu above to switch lenses if the preview is black or the barcode will not read.');
+      }catch(e){if(permissionStream)permissionStream.getTracks().forEach(track=>track.stop());stopCamera();$('start').disabled=false;setStatus('Camera could not start.');setError(e&&e.name==='NotAllowedError'?'Allow camera access for this scanner page in Chrome, then tap Start camera again.':(e&&e.message)||'Check camera permission and try again.')}
+    }
+    function validReturnOrigin(value){try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname.endsWith('.googleusercontent.com'))?u.origin:''}catch(e){return ''}}
+    function returnBarcode(){if(!barcode)return;const origin=validReturnOrigin(returnOrigin);if(window.opener&&!window.opener.closed&&origin){window.opener.postMessage({source:MESSAGE_SOURCE,barcode:barcode,target:target},origin);setStatus('Barcode sent back. Returning to inventory…');setTimeout(()=>window.close(),450);return}setStatus('The opener was not available. Copy the barcode and return to the inventory page.');$('scanResult').hidden=false}
+    $('start').onclick=()=>startCamera($('cameraSelect').value);
+    $('stop').onclick=()=>{stopCamera();setStatus('Camera stopped.')};
+    $('cameraSelect').onchange=()=>{if(!$('stop').disabled)startCamera($('cameraSelect').value)};
+    $('sendBack').onclick=returnBarcode;
+    $('copyBarcode').onclick=async()=>{try{await navigator.clipboard.writeText(barcode);setStatus('Barcode copied.')}catch(e){setStatus('Copy is unavailable. Select and copy the barcode shown above.')}};
+    window.addEventListener('pagehide',stopCamera);
+  </script>
+</body>
+</html>
