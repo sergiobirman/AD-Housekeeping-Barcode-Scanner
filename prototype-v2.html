@@ -50,10 +50,12 @@
       $('scanList').innerHTML=scans.length?scans.map((value,index)=>'<div class="scanrow"><span class="number">'+(index+1)+'</span><code>'+escapeHtml(value)+'</code><button class="remove" type="button" data-remove="'+index+'" aria-label="Remove scan '+(index+1)+'">×</button></div>').join(''):'<div class="empty">Your scans will appear here.</div>';
       document.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{scans.splice(Number(button.dataset.remove),1);renderScans()});
     }
-    let visibleKey='', lastSeen=0, absentFrames=0;
+    let visibleKey='', lastSeen=0, absentFrames=0, candidate='', candidateAt=0, candidateFrame=-1, candidateHits=0;
+    function scanKey(v){return String(v).replace(/^0+(?=\d)/,'')}
+    function plausible(v){return /^\d{6,18}$/.test(v)&&! /^(\d)\1+$/.test(v)}
     let stream=null, generation=0, frameHandle=0, frameKind='', native=null, wasm=null, misses=0, torchOn=false, attempts=0, hits=0, totalMs=0;
     const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
-    const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','codabar','qr_code','data_matrix','pdf417','aztec'];
+    const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','codabar'];
     const wasmReady=import('https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.0/reader/+esm').then(async m=>{if(m.prepareZXingModule)await m.prepareZXingModule({overrides:{locateFile:(p)=>'https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.0/dist/reader/'+p},fireImmediately:true});wasm=m;}).catch(()=>{});
     function accept(value,engine,ms,manual=false){
       value=String(value||'').trim();if(!value)return;
@@ -64,9 +66,9 @@
       setStatus('Barcode added. Ready for next scan.');
       const glow=$('scanGlow');glow.classList.remove('pulse');void glow.offsetWidth;glow.classList.add('pulse');if(navigator.vibrate)navigator.vibrate(35);
     }
-    function stopCamera(){generation++;visibleKey='';absentFrames=0;const v=$('preview');if(frameHandle){if(frameKind==='video'&&v.cancelVideoFrameCallback)v.cancelVideoFrameCallback(frameHandle);else cancelAnimationFrame(frameHandle)}frameHandle=0;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;$('stop').disabled=true;$('torch').hidden=true;setLive(false)}
+    function stopCamera(){generation++;visibleKey='';absentFrames=0;candidate='';candidateHits=0;candidateFrame=-1;const v=$('preview');if(frameHandle){if(frameKind==='video'&&v.cancelVideoFrameCallback)v.cancelVideoFrameCallback(frameHandle);else cancelAnimationFrame(frameHandle)}frameHandle=0;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;$('stop').disabled=true;$('torch').hidden=true;setLive(false)}
     function schedule(g){if(g!==generation||!stream)return;const v=$('preview');if(v.requestVideoFrameCallback){frameKind='video';frameHandle=v.requestVideoFrameCallback(()=>decode(g))}else{frameKind='raf';frameHandle=requestAnimationFrame(()=>decode(g))}}
-    async function decode(g){if(g!==generation||!stream)return;const v=$('preview');if(v.readyState<2){schedule(g);return}const t=performance.now();attempts++;let values=[],engine='';
+    async function decode(g){if(g!==generation||!stream)return;const v=$('preview');if(v.readyState<2){schedule(g);return}const t=performance.now(), frame=v.currentTime;attempts++;let values=[],engine='';
       try{
         if(native){try{values=(await native.detect(v)).map(x=>x.rawValue);engine='Native'}catch(e){native=null}}
         if(g!==generation)return;
@@ -76,7 +78,7 @@
           if(!values.length&&reader){try{const result=reader.decodeFromCanvas(canvas);if(result)values=[result.getText()];engine=enhanced?'ZXing enhanced':'ZXing JS'}catch(e){}}
         }
         if(g!==generation)return;
-        if(values.length){misses=0;accept(values[0],engine,performance.now()-t)}else {misses++;absentFrames++;if(absentFrames>=8&&performance.now()-lastSeen>=900)visibleKey='';}
+        values=values.map(x=>String(x).trim()).filter(plausible);if(values.length){const value=values[0],key=scanKey(value),now=performance.now();misses=0;if(key===visibleKey){lastSeen=now;absentFrames=0;candidate='';candidateHits=0;}else{if(key!==candidate||now-candidateAt>600){candidate=key;candidateAt=now;candidateHits=1;candidateFrame=frame;}else if(frame!==candidateFrame){candidateHits++;candidateFrame=frame;}if(candidateHits>=2){accept(value,engine,performance.now()-t);candidate='';candidateHits=0;}}}else {misses++;absentFrames++;if(absentFrames>=8&&performance.now()-lastSeen>=900)visibleKey='';if(performance.now()-candidateAt>600){candidate='';candidateHits=0;}}
       }finally{schedule(g)}
     }
     async function startCamera(selection){stopCamera();const g=generation;setError('');$('start').hidden=true;$('start').disabled=true;setStatus('Requesting camera access…');try{
