@@ -19,10 +19,10 @@
 </head>
 <body>
   <main class="wrap">
-    <header class="top"><div class="mark" aria-hidden="true">▥</div><div class="topcopy"><b>AD Adaptive Scanner V2 · TEST</b><small>Experimental · No live inventory writes</small></div></header>
+    <header class="top"><div class="mark" aria-hidden="true">▥</div><div class="topcopy"><b>AD Adaptive Scanner V2.3 · TEST</b><small>Experimental · No live inventory writes</small></div></header>
     <section class="card" aria-labelledby="title">
       <h1 id="title" class="sr">Scan barcodes</h1>
-      <details class="settings"><summary>Camera settings</summary><div class="controls"><div><label for="cameraSelect">Camera</label><select id="cameraSelect" aria-label="Choose camera"><option value="">Finding cameras…</option></select></div><button class="btn primary" id="start" type="button" hidden>Resume camera</button></div></details>
+      <details class="settings"><summary>Camera settings</summary><div style="padding:8px"><label for="allowedCodes">Optional inventory test list (one barcode per line)</label><textarea id="allowedCodes" rows="3" style="width:100%;font-size:16px" placeholder="Paste known barcodes here"></textarea><button class="btn" id="applyCodes">Apply test list</button><small id="validationMode">Discovery: GTIN checksum required</small></div><div class="controls"><div><label for="cameraSelect">Camera</label><select id="cameraSelect" aria-label="Choose camera"><option value="">Finding cameras…</option></select></div><button class="btn primary" id="start" type="button" hidden>Resume camera</button></div></details>
       <div class="preview"><video id="preview" autoplay playsinline muted></video><div class="guide" aria-hidden="true"></div><div id="scanGlow" class="scan-glow" aria-hidden="true"></div><span id="overlayCount" class="overlay-count">0 scans</span><button class="btn" id="torch" hidden>Flashlight</button></div>
       <div class="statusrow"><span class="dot" id="cameraDot"></span><div class="status" id="status" aria-live="polite">Allow camera access, then scan the barcodes you need.</div></div>
       <div id="error"></div><details class="manual"><summary>Manual entry</summary><div class="controls"><input id="manual" placeholder="Enter barcode manually" inputmode="numeric" style="min-height:46px;width:100%;padding:10px"><button class="btn" id="manualAdd">Add</button></div></details><div id="metrics" aria-live="off"></div>
@@ -52,10 +52,13 @@
     }
     let visibleKey='', lastSeen=0, absentFrames=0, candidate='', candidateAt=0, candidateFrame=-1, candidateHits=0;
     function scanKey(v){return String(v).replace(/^0+(?=\d)/,'')}
-    function plausible(v){return /^\d{6,18}$/.test(v)&&! /^(\d)\1+$/.test(v)}
+    let allowed=new Set();
+    function gtin(v){if(!/^\d{8,14}$/.test(v)||! [8,12,13,14].includes(v.length)||/^0+$/.test(v))return false;let sum=0;for(let i=v.length-2,w=3;i>=0;i--,w=4-w)sum+=Number(v[i])*w;return (10-sum%10)%10===Number(v.slice(-1))}
+    function plausible(v){if(!/^\d+$/.test(v))return false;if(allowed.size)return allowed.has(scanKey(v));return gtin(v)|| (v.startsWith('0')&&v.length>14&&gtin(v.replace(/^0+(?=\d{14}$)/,'')))}
+    function captureGuide(v,enhanced){const box=v.getBoundingClientRect(), guide=document.querySelector('.guide').getBoundingClientRect();const scale=Math.max(box.width/v.videoWidth,box.height/v.videoHeight);const ox=(box.width-v.videoWidth*scale)/2,oy=(box.height-v.videoHeight*scale)/2;const x=Math.max(0,(guide.left-box.left-ox)/scale),y=Math.max(0,(guide.top-box.top-oy)/scale);const w=Math.min(v.videoWidth-x,guide.width/scale),h=Math.min(v.videoHeight-y,guide.height/scale);if(!(w>0&&h>0))return false;const width=Math.min(Math.round(w),enhanced?1600:960),height=Math.max(1,Math.round(h*width/w));if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;ctx.filter=enhanced?'contrast(1.6) grayscale(1)':'none';ctx.drawImage(v,x,y,w,h,0,0,width,height);ctx.filter='none';return true}
     let stream=null, generation=0, frameHandle=0, frameKind='', native=null, wasm=null, misses=0, torchOn=false, attempts=0, hits=0, totalMs=0;
     const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
-    const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','codabar'];
+    const formats=['ean_13','ean_8','upc_a','itf','code_128'];
     const wasmReady=import('https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.0/reader/+esm').then(async m=>{if(m.prepareZXingModule)await m.prepareZXingModule({overrides:{locateFile:(p)=>'https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.0/dist/reader/'+p},fireImmediately:true});wasm=m;}).catch(()=>{});
     function accept(value,engine,ms,manual=false){
       value=String(value||'').trim();if(!value)return;
@@ -70,12 +73,12 @@
     function schedule(g){if(g!==generation||!stream)return;const v=$('preview');if(v.requestVideoFrameCallback){frameKind='video';frameHandle=v.requestVideoFrameCallback(()=>decode(g))}else{frameKind='raf';frameHandle=requestAnimationFrame(()=>decode(g))}}
     async function decode(g){if(g!==generation||!stream)return;const v=$('preview');if(v.readyState<2){schedule(g);return}const t=performance.now(), frame=v.currentTime;attempts++;let values=[],engine='';
       try{
-        if(native){try{values=(await native.detect(v)).map(x=>x.rawValue);engine='Native'}catch(e){native=null}}
+        if(!captureGuide(v,false))return;if(native){try{values=(await native.detect(canvas)).map(x=>x.rawValue).filter(plausible);engine='Native'}catch(e){native=null}}
         if(g!==generation)return;
         if(!values.length&&(!native||misses%4===3)){
-          const enhanced=misses%8===7;const width=Math.min(v.videoWidth,enhanced?1600:960),height=Math.round(v.videoHeight*width/v.videoWidth);canvas.width=width;canvas.height=height;ctx.filter=enhanced?'contrast(1.6) grayscale(1)':'none';ctx.drawImage(v,0,0,width,height);ctx.filter='none';
-          if(wasm){try{const results=await wasm.readBarcodes(ctx.getImageData(0,0,width,height),{tryHarder:enhanced,tryRotate:true,tryInvert:enhanced,maxNumberOfSymbols:1});values=results.filter(x=>x.isValid!==false).map(x=>x.text);engine=enhanced?'WASM enhanced':'WASM'}catch(e){wasm=null}}
-          if(!values.length&&reader){try{const result=reader.decodeFromCanvas(canvas);if(result)values=[result.getText()];engine=enhanced?'ZXing enhanced':'ZXing JS'}catch(e){}}
+          const enhanced=misses%8===7;if(enhanced&&!captureGuide(v,true))return;const width=canvas.width,height=canvas.height;
+          if(wasm){try{const results=await wasm.readBarcodes(ctx.getImageData(0,0,width,height),{formats:['EAN-13','EAN-8','UPC-A','ITF','Code128'],tryHarder:enhanced,tryRotate:true,tryInvert:enhanced,maxNumberOfSymbols:1});values=results.filter(x=>x.isValid===true).map(x=>x.text).filter(plausible);engine=enhanced?'WASM enhanced':'WASM'}catch(e){wasm=null}}
+          if(!values.length&&reader&&!enhanced){try{const result=reader.decodeFromCanvas(canvas);if(result&&[4,6,7,8,14].includes(result.getBarcodeFormat()))values=[result.getText()];engine=enhanced?'ZXing enhanced':'ZXing JS'}catch(e){}}
         }
         if(g!==generation)return;
         values=values.map(x=>String(x).trim()).filter(plausible);if(values.length){const value=values[0],key=scanKey(value),now=performance.now();misses=0;if(key===visibleKey){lastSeen=now;absentFrames=0;candidate='';candidateHits=0;}else{if(key!==candidate||now-candidateAt>600){candidate=key;candidateAt=now;candidateHits=1;candidateFrame=frame;}else if(frame!==candidateFrame){candidateHits++;candidateFrame=frame;}if(candidateHits>=2){accept(value,engine,performance.now()-t);candidate='';candidateHits=0;}}}else {misses++;absentFrames++;if(absentFrames>=8&&performance.now()-lastSeen>=900)visibleKey='';if(performance.now()-candidateAt>600){candidate='';candidateHits=0;}}
@@ -96,6 +99,7 @@
       if(g!==generation)return;$('stop').disabled=false;setLive(true);setStatus('Camera ready. Scan any barcode.');schedule(g);
     }catch(e){if(g!==generation)return;stopCamera();$('start').hidden=false;$('start').disabled=false;document.querySelector('.settings').open=true;setStatus('Camera could not start.');setError(e.name==='NotAllowedError'?'Allow camera access in browser settings, then retry.':e.message)}}
     $('torch').onclick=async()=>{try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!torchOn}]});torchOn=!torchOn;$('torch').textContent=torchOn?'Flashlight off':'Flashlight'}catch(e){setError('Flashlight unavailable.')}};
+    $('applyCodes').onclick=()=>{allowed=new Set($('allowedCodes').value.split(/\s+/).filter(x=>/^\d+$/.test(x)).map(scanKey));candidate='';candidateHits=0;$('validationMode').textContent=allowed.size?'Strict inventory test: '+allowed.size+' codes':'Discovery: GTIN checksum required';};
     $('manualAdd').onclick=()=>{accept($('manual').value,'Manual',0,true);$('manual').value=''};
     $('manual').onkeydown=e=>{if(e.key==='Enter')$('manualAdd').click()};
     function validReturnOrigin(value){try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname.endsWith('.googleusercontent.com'))?u.origin:''}catch(e){return ''}}
