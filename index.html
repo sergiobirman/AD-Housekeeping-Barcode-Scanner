@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#18212d">
-  <title>Barcode Scanner</title>
+  <title>AD Barcode Scanner V2.3</title>
   <style>
     :root{color-scheme:dark;--bg:#121922;--panel:#1c2734;--panel2:#222f3e;--ink:#eff4fb;--muted:#aab7c7;--line:#344355;--blue:#4779e6;--blue2:#315fca;--green:#4fca9a;--red:#ff8585}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#293b51 0,transparent 48%),var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -14,21 +14,21 @@
     .scan-glow.pulse{animation:scanGlow 850ms ease-out}
     @keyframes scanGlow{0%{opacity:0}15%,45%{opacity:1}100%{opacity:0}}
     @media(prefers-reduced-motion:reduce){.scan-glow.pulse{animation-timing-function:steps(1,end)}}
-  </style>
+  [hidden]{display:none!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.settings,.manual{margin:8px 12px;color:var(--muted);font-size:13px}.settings summary,.manual summary{padding:8px;cursor:pointer}.settings .controls,.manual .controls{padding:4px 0;grid-template-columns:1fr auto}.overlay-count{position:absolute;top:10px;left:10px;background:#101923dd;border-radius:20px;padding:6px 12px;font-weight:800;z-index:3}#torch{position:absolute;right:10px;bottom:10px;z-index:3;background:#18212de8}#metrics{padding:4px 14px;font-size:11px;color:var(--muted)}.queuehead{cursor:pointer;margin:0}.queue[open] .queuehead{margin-bottom:10px}.actions{position:sticky;bottom:0;background:#18212df5;z-index:4;padding-bottom:max(12px,env(safe-area-inset-bottom))}.manual input{font-size:16px;border:1px solid #44566b;border-radius:10px;background:#151e29;color:var(--ink)}@media(max-width:560px){.wrap{padding:8px}.top{margin:4px 4px 8px;gap:8px}.mark{width:32px;height:32px;font-size:16px}.topcopy b{font-size:13px}.topcopy small{font-size:10px}.card{border-radius:14px;overflow:visible}.preview{margin:6px 8px 0;min-height:0;height:clamp(220px,40dvh,420px)}.preview video{height:100%;max-height:none;min-height:0;object-fit:cover}.statusrow{padding:8px 12px 0}.queue{margin:8px;padding:10px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px}.actions .btn{min-height:44px;padding:8px;font-size:12px}.actions #sendBack{grid-column:1/-1;grid-row:1}.fine{font-size:10px;padding:8px 12px}.guide{height:90px}.settings,.manual{margin:2px 8px}}[hidden]{display:none!important}#torch{display:grid;place-items:center;min-width:48px;padding:10px}#torch[aria-pressed="true"]{background:#4779e6;color:white}</style>
   <script src="https://unpkg.com/@zxing/browser@0.2.1/umd/zxing-browser.min.js"></script>
 </head>
 <body>
   <main class="wrap">
-    <header class="top"><div class="mark" aria-hidden="true">▥</div><div class="topcopy"><b>Barcode Scanner</b><small>Inventory checkout · Multi-scan</small></div></header>
+    <header class="top"><div class="mark" aria-hidden="true">▥</div><div class="topcopy"><b>AD Barcode Scanner V2.3</b><small>Inventory checkout · Multi-scan</small></div></header>
     <section class="card" aria-labelledby="title">
-      <div class="intro"><h1 id="title">Scan items into your checkout</h1><p class="sub">Scan several barcodes, review the list, then send them together to the inventory checkout cart.</p></div>
-      <div class="controls"><div><label for="cameraSelect">Camera</label><select id="cameraSelect" aria-label="Choose camera"><option value="">Tap Start camera to find cameras</option></select></div><button class="btn primary" id="start" type="button">Start camera</button></div>
-      <div class="preview"><video id="preview" autoplay playsinline muted></video><div class="guide" aria-hidden="true"></div><div id="scanGlow" class="scan-glow" aria-hidden="true"></div></div>
+      <h1 id="title" class="sr">Scan barcodes</h1>
+      <details class="settings"><summary>Camera settings</summary><div class="controls"><div><label for="cameraSelect">Camera</label><select id="cameraSelect" aria-label="Choose camera"><option value="">Finding cameras…</option></select></div><button class="btn primary" id="start" type="button" hidden>Resume camera</button></div></details>
+      <div class="preview"><video id="preview" autoplay playsinline muted></video><div class="guide" aria-hidden="true"></div><div id="scanGlow" class="scan-glow" aria-hidden="true"></div><span id="overlayCount" class="overlay-count">0 scans</span><button class="btn" id="torch" hidden aria-label="Turn flashlight on" aria-pressed="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10h8l-2 4v7h-4v-7zM8 10V8h8v2M12 5V2M7 5 5 3M17 5l2-2"/></svg></button></div>
       <div class="statusrow"><span class="dot" id="cameraDot"></span><div class="status" id="status" aria-live="polite">Allow camera access, then scan the barcodes you need.</div></div>
-      <div id="error"></div>
-      <section class="queue" aria-label="Scanned barcodes"><div class="queuehead"><b>Scanned items</b><span class="count" id="scanCount">0 scans</span></div><div class="scanlist" id="scanList"><div class="empty">Your scans will appear here.</div></div></section>
+      <div id="error"></div><details class="manual"><summary>Manual entry</summary><div class="controls"><input id="manual" placeholder="Enter barcode manually" inputmode="numeric" style="min-height:46px;width:100%;padding:10px"><button class="btn" id="manualAdd">Add</button></div></details><div id="metrics" aria-live="off"></div>
+      <details class="queue" aria-label="Scanned barcodes"><summary class="queuehead"><b>Review scanned items</b><span class="count" id="scanCount">0 scans</span></summary><div class="scanlist" id="scanList"><div class="empty">Your scans will appear here.</div></div></details>
       <div class="actions"><button class="btn" id="stop" type="button" disabled>Pause camera</button><button class="btn" id="clearScans" type="button" disabled>Clear list</button><button class="btn primary" id="sendBack" type="button" disabled>Add scans to checkout</button><button class="btn exit" id="exit" type="button">Exit scanner</button></div>
-      <p class="fine"><b>Privacy:</b> Barcode images are decoded in this browser. The scanner sends only the barcode values to the inventory page you opened it from.</p>
+      <p class="fine"><b>Privacy:</b> Barcode images are decoded locally. Only scanned barcode values are sent to the inventory page.</p>
     </section>
   </main>
   <script>
@@ -44,38 +44,67 @@
     function setError(message){$('error').innerHTML=message?'<div class="error">'+escapeHtml(message)+'</div>':''}
     function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
     function renderScans(){
+      $('overlayCount').textContent=scans.length+' scans';
       $('scanCount').textContent=scans.length+' '+(scans.length===1?'scan':'scans');
       $('clearScans').disabled=!scans.length;$('sendBack').disabled=!scans.length;
       $('scanList').innerHTML=scans.length?scans.map((value,index)=>'<div class="scanrow"><span class="number">'+(index+1)+'</span><code>'+escapeHtml(value)+'</code><button class="remove" type="button" data-remove="'+index+'" aria-label="Remove scan '+(index+1)+'">×</button></div>').join(''):'<div class="empty">Your scans will appear here.</div>';
       document.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{scans.splice(Number(button.dataset.remove),1);renderScans()});
     }
-    function stopCamera(){if(controls){try{controls.stop()}catch(e){}controls=null}const video=$('preview');if(video.srcObject){video.srcObject.getTracks().forEach(track=>track.stop());video.srcObject=null}reader=null;$('stop').disabled=true;setLive(false)}
-    function preferredCamera(devices){const back=devices.find(d=>/back|rear|environment|world|rück|trasera|posteriore|arrière/i.test(d.label||''));return back?back.deviceId:'mode:environment'}
-    async function startCamera(selection){
-      stopCamera();setError('');
-      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setError('This browser cannot access a camera here. Open this scanner page directly in Safari or Chrome over HTTPS.');return}
-      if(!window.ZXingBrowser||!ZXingBrowser.BrowserMultiFormatReader){setError('The barcode reader did not load. Check the internet connection and reload this page.');return}
-      $('start').disabled=true;setStatus('Connecting to camera…');let permissionStream=null;
-      try{
-        permissionStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
-        const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');if(!devices.length)throw new Error('No camera was found on this device.');
-        const selected=selection||preferredCamera(devices),choices=[{value:'mode:environment',label:'Rear camera (automatic)'},{value:'mode:user',label:'Front camera (automatic)'}].concat(devices.map((d,i)=>({value:d.deviceId,label:d.label||('Detected camera '+(i+1))})));
-        $('cameraSelect').innerHTML=choices.map(d=>'<option value="'+escapeHtml(d.value)+'">'+escapeHtml(d.label)+'</option>').join('');$('cameraSelect').value=choices.some(d=>d.value===selected)?selected:preferredCamera(devices);
-        permissionStream.getTracks().forEach(track=>track.stop());permissionStream=null;reader=new ZXingBrowser.BrowserMultiFormatReader();
-        const chosen=$('cameraSelect').value,onDecoded=(result,decodeError,activeControls)=>{
-          if(!result)return;const value=String(result.getText()||'').trim();if(!value)return;const now=Date.now();
-          if(value===lastBarcode&&now-lastBarcodeAt<1200)return;lastBarcode=value;lastBarcodeAt=now;controls=activeControls||controls;scans.push(value);renderScans();setStatus('Barcode added. Keep scanning or send the list to checkout.');
-          const glow=$('scanGlow');glow.classList.remove('pulse');void glow.offsetWidth;glow.classList.add('pulse');
-          if(navigator.vibrate)navigator.vibrate(35);
-        };
-        controls=chosen.startsWith('mode:')?await reader.decodeFromConstraints({video:{facingMode:{ideal:chosen.slice(5)}},audio:false},$('preview'),onDecoded):await reader.decodeFromVideoDevice(chosen,$('preview'),onDecoded);
-        $('stop').disabled=false;$('start').disabled=false;setLive(true);setStatus('Camera is on. Scan each item; you can remove mistakes before sending.');
-      }catch(e){if(permissionStream)permissionStream.getTracks().forEach(track=>track.stop());stopCamera();$('start').disabled=false;setStatus('Camera could not start.');setError(e&&e.name==='NotAllowedError'?'Allow camera access for this scanner page, then tap Start camera again.':(e&&e.message)||'Check camera permission and try again.')}
+    let visibleKey='', lastSeen=0, absentFrames=0, candidate='', candidateAt=0, candidateFrame=-1, candidateHits=0;
+    function scanKey(v){return String(v).replace(/^0+(?=\d)/,'')}
+    let allowed=new Set();
+    function gtin(v){if(!/^\d{8,14}$/.test(v)||! [8,12,13,14].includes(v.length)||/^0+$/.test(v))return false;let sum=0;for(let i=v.length-2,w=3;i>=0;i--,w=4-w)sum+=Number(v[i])*w;return (10-sum%10)%10===Number(v.slice(-1))}
+    function plausible(v){if(!/^\d+$/.test(v))return false;if(allowed.size)return allowed.has(scanKey(v));return gtin(v)|| (v.startsWith('0')&&v.length>14&&gtin(v.replace(/^0+(?=\d{14}$)/,'')))}
+    function captureGuide(v,enhanced){const box=v.getBoundingClientRect(), guide=document.querySelector('.guide').getBoundingClientRect();const scale=Math.max(box.width/v.videoWidth,box.height/v.videoHeight);const ox=(box.width-v.videoWidth*scale)/2,oy=(box.height-v.videoHeight*scale)/2;const x=Math.max(0,(guide.left-box.left-ox)/scale),y=Math.max(0,(guide.top-box.top-oy)/scale);const w=Math.min(v.videoWidth-x,guide.width/scale),h=Math.min(v.videoHeight-y,guide.height/scale);if(!(w>0&&h>0))return false;const width=Math.min(Math.round(w),enhanced?1600:960),height=Math.max(1,Math.round(h*width/w));if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;ctx.filter=enhanced?'contrast(1.6) grayscale(1)':'none';ctx.drawImage(v,x,y,w,h,0,0,width,height);ctx.filter='none';return true}
+    let stream=null, generation=0, frameHandle=0, frameKind='', native=null, wasm=null, misses=0, torchOn=false, attempts=0, hits=0, totalMs=0;
+    const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const formats=['ean_13','ean_8','upc_a','itf','code_128'];
+    const wasmReady=import('https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.0/reader/+esm').then(async m=>{if(m.prepareZXingModule)await m.prepareZXingModule({overrides:{locateFile:(p)=>'https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.0/dist/reader/'+p},fireImmediately:true});wasm=m;}).catch(()=>{});
+    function accept(value,engine,ms,manual=false){
+      value=String(value||'').trim();if(!value)return;
+      const key=/^\d+$/.test(value)?value.replace(/^0+(?=\d)/,''):value, now=performance.now();
+      if(!manual){const same=key===visibleKey;visibleKey=key;lastSeen=now;absentFrames=0;if(same)return;}
+      lastBarcode=key;lastBarcodeAt=now;scans.push(value);hits++;totalMs+=ms;renderScans();
+      $('metrics').textContent=engine+' · '+Math.round(ms)+' ms · '+hits+' accepted · '+attempts+' attempts';
+      setStatus('Barcode added. Ready for next scan.');
+      const glow=$('scanGlow');glow.classList.remove('pulse');void glow.offsetWidth;glow.classList.add('pulse');if(navigator.vibrate)navigator.vibrate(35);
     }
+    function stopCamera(){generation++;visibleKey='';absentFrames=0;candidate='';candidateHits=0;candidateFrame=-1;const v=$('preview');if(frameHandle){if(frameKind==='video'&&v.cancelVideoFrameCallback)v.cancelVideoFrameCallback(frameHandle);else cancelAnimationFrame(frameHandle)}frameHandle=0;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;$('stop').disabled=true;$('torch').hidden=true;setLive(false)}
+    function schedule(g){if(g!==generation||!stream)return;const v=$('preview');if(v.requestVideoFrameCallback){frameKind='video';frameHandle=v.requestVideoFrameCallback(()=>decode(g))}else{frameKind='raf';frameHandle=requestAnimationFrame(()=>decode(g))}}
+    async function decode(g){if(g!==generation||!stream)return;const v=$('preview');if(v.readyState<2){schedule(g);return}const t=performance.now(), frame=v.currentTime;attempts++;let values=[],engine='';
+      try{
+        if(!captureGuide(v,false))return;if(native){try{values=(await native.detect(canvas)).map(x=>x.rawValue).filter(plausible);engine='Native'}catch(e){native=null}}
+        if(g!==generation)return;
+        if(!values.length&&(!native||misses%4===3)){
+          const enhanced=misses%8===7;if(enhanced&&!captureGuide(v,true))return;const width=canvas.width,height=canvas.height;
+          if(wasm){try{const results=await wasm.readBarcodes(ctx.getImageData(0,0,width,height),{formats:['EAN-13','EAN-8','UPC-A','ITF','Code128'],tryHarder:enhanced,tryRotate:true,tryInvert:enhanced,maxNumberOfSymbols:1});values=results.filter(x=>x.isValid===true).map(x=>x.text).filter(plausible);engine=enhanced?'WASM enhanced':'WASM'}catch(e){wasm=null}}
+          if(!values.length&&reader&&!enhanced){try{const result=reader.decodeFromCanvas(canvas);if(result&&[4,6,7,8,14].includes(result.getBarcodeFormat()))values=[result.getText()];engine=enhanced?'ZXing enhanced':'ZXing JS'}catch(e){}}
+        }
+        if(g!==generation)return;
+        values=values.map(x=>String(x).trim()).filter(plausible);if(values.length){const value=values[0],key=scanKey(value),now=performance.now();misses=0;if(key===visibleKey){lastSeen=now;absentFrames=0;candidate='';candidateHits=0;}else{if(key!==candidate||now-candidateAt>600){candidate=key;candidateAt=now;candidateHits=1;candidateFrame=frame;}else if(frame!==candidateFrame){candidateHits++;candidateFrame=frame;}if(candidateHits>=2){accept(value,engine,performance.now()-t);candidate='';candidateHits=0;}}}else {misses++;absentFrames++;if(absentFrames>=8&&performance.now()-lastSeen>=900)visibleKey='';if(performance.now()-candidateAt>600){candidate='';candidateHits=0;}}
+      }finally{schedule(g)}
+    }
+    async function startCamera(selection){stopCamera();const g=generation;setError('');$('start').hidden=true;$('start').disabled=true;setStatus('Requesting camera access…');try{
+      if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera requires HTTPS and a supported browser.');
+      const video={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:60,max:60}};
+      if(selection&&!selection.startsWith('mode:'))video.deviceId={exact:selection};else video.facingMode={ideal:selection==='mode:user'?'user':'environment'};
+      const acquired=await navigator.mediaDevices.getUserMedia({video,audio:false});if(g!==generation){acquired.getTracks().forEach(t=>t.stop());return}stream=acquired;const v=$('preview');v.srcObject=stream;await v.play();if(g!==generation)return;
+      const track=stream.getVideoTracks()[0],caps=track.getCapabilities?.()||{};torchOn=false;$('torch').setAttribute('aria-pressed','false');$('torch').setAttribute('aria-label','Turn flashlight on');$('torch').hidden=!caps.torch;
+      if(caps.focusMode?.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+      const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');if(g!==generation)return;
+      $('cameraSelect').innerHTML=[{value:'mode:environment',label:'Rear camera (automatic)'},{value:'mode:user',label:'Front camera (automatic)'},...devices.map((d,i)=>({value:d.deviceId,label:d.label||'Camera '+(i+1)}))].map(d=>'<option value="'+escapeHtml(d.value)+'">'+escapeHtml(d.label)+'</option>').join('');$('cameraSelect').value=selection||'mode:environment';
+      native=null;if(window.BarcodeDetector){try{const supported=await BarcodeDetector.getSupportedFormats();native=new BarcodeDetector({formats:formats.filter(f=>supported.includes(f))})}catch(e){}}
+      if(g!==generation)return;reader=window.ZXingBrowser?new ZXingBrowser.BrowserMultiFormatReader():null;
+      if(!native&&!reader&&!wasm){await wasmReady;if(!wasm)throw new Error('No decoder loaded. Check connection and retry.')}
+      if(g!==generation)return;$('stop').disabled=false;setLive(true);setStatus('Camera ready. Scan any barcode.');schedule(g);
+    }catch(e){if(g!==generation)return;stopCamera();$('start').hidden=false;$('start').disabled=false;document.querySelector('.settings').open=true;setStatus('Camera could not start.');setError(e.name==='NotAllowedError'?'Allow camera access in browser settings, then retry.':e.message)}}
+    $('torch').onclick=async()=>{try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!torchOn}]});torchOn=!torchOn;$('torch').setAttribute('aria-pressed',String(torchOn));$('torch').setAttribute('aria-label',torchOn?'Turn flashlight off':'Turn flashlight on')}catch(e){setError('Flashlight unavailable.')}};
+    $('manualAdd').onclick=()=>{accept($('manual').value,'Manual',0,true);$('manual').value=''};
+    $('manual').onkeydown=e=>{if(e.key==='Enter')$('manualAdd').click()};
     function validReturnOrigin(value){try{const u=new URL(value);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname.endsWith('.googleusercontent.com'))?u.origin:''}catch(e){return ''}}
     function returnScans(){if(!scans.length)return;const origin=validReturnOrigin(returnOrigin);if(!origin||!window.opener||window.opener.closed){setStatus('The inventory page is not connected. Keep this tab open and copy the barcodes manually.');return}window.opener.postMessage({source:MESSAGE_SOURCE,barcodes:scans.slice(),target:target},origin);setStatus(scans.length+' '+(scans.length===1?'scan sent':'scans sent')+' to checkout. You can scan more.');scans=[];renderScans()}
     function exitScanner(){stopCamera();if(window.opener&&!window.opener.closed){window.close();setTimeout(()=>{if(!window.closed)setStatus('Camera stopped. You can close this tab and return to inventory.')},250)}else{history.back();setStatus('Camera stopped. Return to your inventory page.') }}
-    $('start').onclick=()=>startCamera($('cameraSelect').value);$('stop').onclick=()=>{stopCamera();$('start').disabled=false;setStatus('Camera paused. Tap Start camera to continue scanning.')};$('cameraSelect').onchange=()=>{if(!$('stop').disabled)startCamera($('cameraSelect').value)};$('sendBack').onclick=returnScans;$('clearScans').onclick=()=>{scans=[];renderScans();setStatus('Scan list cleared.')};$('exit').onclick=exitScanner;window.addEventListener('pagehide',stopCamera);renderScans();
+    $('start').onclick=()=>startCamera($('cameraSelect').value);$('stop').onclick=()=>{stopCamera();$('start').hidden=false;$('start').disabled=false;setStatus('Camera paused. Open Camera settings to resume.')};$('cameraSelect').onchange=()=>{if(!$('stop').disabled)startCamera($('cameraSelect').value)};$('sendBack').onclick=returnScans;$('clearScans').onclick=()=>{scans=[];renderScans();setStatus('Scan list cleared.')};$('exit').onclick=exitScanner;window.addEventListener('pagehide',stopCamera);renderScans();startCamera();
   </script>
 </body>
 </html>
